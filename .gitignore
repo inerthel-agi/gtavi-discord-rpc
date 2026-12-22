@@ -1,0 +1,4 @@
+build/
+vise-sdk/
+*.tmp
+*.log

@@ -1,0 +1,91 @@
+# gtavi-discord-rpc
+
+VISE plugin that shows what you do in GTA VI on your Discord profile: character, vehicle, speed, wanted level, street, district, in-game time and weather. It runs in the VODKA/VISE runner on Windows.
+
+## Requirements
+
+To use the plugin:
+
+- GTA VI `1.0.2.1` with VISE `0.9.7` (plugin ABI 1.10).
+- The Discord desktop application, running on the same PC.
+- Windows PowerShell 5.1, for the settings window.
+
+To build it:
+
+- Visual Studio 2022 or its Build Tools, with the C++ x64 tools and CMake 3.24 or later.
+- `VISE-Developer-SDK-0.9.7-windows-x64.zip`, extracted into `vise-sdk\`.
+
+## Install
+
+### From the shared zip
+
+Extract `discord-rpc.zip` into the VODKA folder. To update, skip `plugins\discord-rpc.ini`, or it replaces your settings.
+
+### From source
+
+```powershell
+.\deploy.ps1 -TargetDir "C:\path\to\VODKA"
+```
+
+The script builds the plugin, runs the tests, then copies the plugin and the contents of `package\`. It copies nothing when a check fails. It never replaces an existing `plugins\discord-rpc.ini`. Close the game first: Windows locks the plugin while the game runs.
+
+Add `-PackageZip` to also write `build\discord-rpc.zip`, with the settings of `package\plugins\discord-rpc.ini`.
+
+To build and run the C++ tests only:
+
+```powershell
+cmake -S . -B build -A x64
+cmake --build build --config Release
+.\build\Release\test_ipc.exe
+```
+
+## Usage
+
+- In-game: press `F4`, then open **Extensions & Custom Menus > Discord Rich Presence**.
+- Outside the game: run `DiscordRPC-Settings.cmd` from the VODKA folder. The window is in English or French, like the status.
+
+Both write `plugins\discord-rpc.ini`, and the plugin applies a change within about a second. The window reads the file every 2 seconds, so it follows the in-game menu. It keeps a text that you are editing.
+
+To show a sample status without the game, with the settings of an ini file:
+
+```powershell
+.\build\Release\test_ipc.exe --live <client_id> 15 "C:\path\to\VODKA\plugins\discord-rpc.ini"
+```
+
+## Configuration
+
+`plugins\discord-rpc.ini`, section `[discord-rpc]`:
+
+| Name | Type | Default | Effect |
+| --- | --- | --- | --- |
+| `client_id` | 17 to 20 digits | set in `package\plugins\discord-rpc.ini` | ID of the Discord application. The plugin stays idle without it. |
+| `enabled` | boolean | `true` | Turns the status on or off. |
+| `language` | `en`, `fr` | `en` | Language of the status. |
+| `activity_type` | `playing`, `watching`, `listening`, `competing` | `playing` | Verb that Discord shows before the game name. |
+| `update_interval_sec` | 5 to 300 | `5` | Minimum time between two updates. |
+| `show_character` | boolean | `true` | Jason, Lucia or the custom name. |
+| `show_vehicle` | boolean | `true` | Vehicle name. |
+| `show_speed` | boolean | `true` | Speed in km/h. |
+| `show_wanted` | boolean | `true` | Wanted stars. |
+| `show_location` | boolean | `true` | Street and district. |
+| `show_time_weather` | boolean | `true` | In-game time and weather. |
+| `show_small_image` | boolean | `false` | Character icon. Needs images named `jason` and `lucia` in the Discord application. |
+| `large_image_key` | text | `gtavi_logo` | Name of the large image in the Discord application. |
+| `large_image_text` | text | `Grand Theft Auto VI` | Text shown over the large image. |
+| `custom_character_name` | text | empty | Name for a player model other than Jason and Lucia. |
+
+Section `[names]` adds or replaces a vehicle or street name, one `0xHASH = Name` per line. With `log_level = debug` in `vise.ini`, `vise.log` lists the hashes that have no name.
+
+## Limitations
+
+- The in-game menu does not change `client_id`, the image settings or `[names]`. The window shows `client_id` but does not change it.
+- The size of the areas around the 26 landmarks is an estimate. A landmark name can appear slightly too early or too late.
+- The plugin contains the `discord-rpc.ini` it was built with. If the file is missing, the plugin creates it again with that `client_id`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). It does not cover the images.
+
+- Vehicle names: VISE, MIT. The license is in `src/data/vehicle_names.inc`.
+- Street names: DarthPotato/street-names, MIT. The license is in `src/data/street_names.inc`.
+- Area reference points: computed from shyncf-source/gta6-runtime-hashes, free to use for modding.
