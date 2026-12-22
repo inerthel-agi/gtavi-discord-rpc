@@ -1,5 +1,7 @@
 # gtavi-discord-rpc
 
+![GTA VI Discord Rich Presence with Jason and Lucia on Vice Beach](docs/readme-banner.jpg)
+
 VISE plugin that shows what you do in GTA VI on your Discord profile: character, vehicle, speed, wanted level, street, district, in-game time and weather. It runs in the VODKA/VISE runner on Windows.
 
 ## Requirements
@@ -86,6 +88,7 @@ Section `[names]` adds or replaces a vehicle or street name, one `0xHASH = Name`
 
 MIT, see [LICENSE](LICENSE). It does not cover the images.
 
+- Banner artwork: [Jason and Lucia Beach by Rockstar Games](https://www.rockstargames.com/VI/media/artwork-wallpapers).
 - Vehicle names: VISE, MIT. The license is in `src/data/vehicle_names.inc`.
 - Street names: DarthPotato/street-names, MIT. The license is in `src/data/street_names.inc`.
 - Area reference points: computed from shyncf-source/gta6-runtime-hashes, free to use for modding.
