@@ -1,4 +1,4 @@
-# Builds, tests, then copies the plugin into a VODKA/VISE folder. An existing discord-rpc.ini is kept.
+# Builds, tests, then copies the plugin next to vise_core.dll: in the launcher folder or in its bin folder. An existing discord-rpc.ini is kept.
 # -PackageZip also writes build\discord-rpc.zip, ready to share, with the client_id of package\plugins\discord-rpc.ini.
 #Requires -Version 5.1
 param(
@@ -10,7 +10,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $build = "$PSScriptRoot\build"
-$package = "$PSScriptRoot\package" # same folders as in VODKA
+$package = "$PSScriptRoot\package" # same folders as next to vise_core.dll
 
 function Invoke-Step([string]$Name, [string]$File, [string[]]$Arguments) {
     Write-Host "== $Name"
@@ -43,9 +43,10 @@ function Copy-Payload([string]$Destination) {
     }
 }
 
-if (-not (Test-Path -LiteralPath "$TargetDir\plugins" -PathType Container)) {
-    throw "'$TargetDir' has no plugins folder: it is not a VODKA/VISE folder"
-}
+$runner = $TargetDir, "$TargetDir\bin" | Where-Object { Test-Path -LiteralPath "$_\vise_core.dll" } |
+    Select-Object -First 1
+if (-not $runner) { throw "no vise_core.dll in '$TargetDir' or in its bin folder: install VISE in this launcher first" }
+$TargetDir = $runner
 
 # 1. Build
 $cmake = Get-Command cmake -CommandType Application -ErrorAction SilentlyContinue |

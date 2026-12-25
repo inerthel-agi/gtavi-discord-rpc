@@ -2,13 +2,14 @@
 
 ![GTA VI Discord Rich Presence with Jason and Lucia on Vice Beach](docs/readme-banner.jpg)
 
-VISE plugin that shows what you do in GTA VI on your Discord profile: character, vehicle, speed, wanted level, street, district, in-game time and weather. It runs in the VODKA/VISE runner on Windows.
+VISE plugin that shows what you do in GTA VI on your Discord profile: character, vehicle, speed, wanted level, street, district, in-game time and weather. It runs on Windows, in any launcher that loads VISE: VODKA, Vodka Continued, TEQUILA, Larp More Better and others.
 
 ## Requirements
 
 To use the plugin:
 
-- GTA VI `1.0.2.1` with VISE `0.9.7` to `0.9.10` (plugin ABI 1.10).
+- GTA VI `1.0.2.1`.
+- A launcher with VISE `0.9.7` or later (plugin ABI 1.10) installed. The [VISE README](https://github.com/letilav0/VISE#readme) lists the launchers it supports.
 - The Discord desktop application, running on the same PC.
 - Windows PowerShell 5.1, for the settings window.
 
@@ -21,15 +22,25 @@ To build it:
 
 ### From the shared zip
 
-Extract `discord-rpc.zip` into the VODKA folder. To update, skip `plugins\discord-rpc.ini`, or it replaces your settings.
+Extract `discord-rpc.zip` into the folder that contains `vise_core.dll`. It depends on the launcher:
+
+| Launcher | Folder |
+| --- | --- |
+| VODKA, Vodka Continued, TEQUILA | The launcher folder. |
+| Larp More Better, LarpCity, CNF-Larp | The `bin` folder, next to `larp.exe`. |
+| Another launcher | The folder of the `.exe` that runs the game. |
+
+If no folder contains `vise_core.dll`, install VISE first. Larp More Better has an **Install VISE** button.
+
+To update, skip `plugins\discord-rpc.ini`, or it replaces your settings.
 
 ### From source
 
 ```powershell
-.\deploy.ps1 -TargetDir "C:\path\to\VODKA"
+.\deploy.ps1 -TargetDir "C:\path\to\launcher"
 ```
 
-The script builds the plugin, runs the tests, then copies the plugin and the contents of `package\`. It copies nothing when a check fails. It never replaces an existing `plugins\discord-rpc.ini`. Close the game first: Windows locks the plugin while the game runs.
+The script finds `vise_core.dll` in that folder or in its `bin` folder. It builds the plugin, runs the tests, then copies the plugin and the contents of `package\`. It copies nothing when a check fails. It never replaces an existing `plugins\discord-rpc.ini`. Close the game first: Windows locks the plugin while the game runs.
 
 Add `-PackageZip` to also write `build\discord-rpc.zip`, with the settings of `package\plugins\discord-rpc.ini`.
 
@@ -44,7 +55,7 @@ cmake --build build --config Release
 ## Usage
 
 - In-game: press `F4`, then open **Extensions & Custom Menus > Discord Rich Presence**.
-- Outside the game: run `DiscordRPC-Settings.cmd` from the VODKA folder. The window is in English or French, like the status.
+- Outside the game: run `DiscordRPC-Settings.cmd`, in the folder where you extracted the zip. The window is in English or French, like the status.
 
 Both write `plugins\discord-rpc.ini`, and the plugin applies a change within about a second. The window reads the file every 2 seconds, so it follows the in-game menu. It keeps a text that you are editing.
 
@@ -53,7 +64,7 @@ When you switch accounts in Discord, the status moves to the new account. This c
 To show a sample status without the game, with the settings of an ini file:
 
 ```powershell
-.\build\Release\test_ipc.exe --live <client_id> 15 "C:\path\to\VODKA\plugins\discord-rpc.ini"
+.\build\Release\test_ipc.exe --live <client_id> 15 "C:\path\to\launcher\plugins\discord-rpc.ini"
 ```
 
 ## Configuration
@@ -82,6 +93,8 @@ Section `[names]` adds or replaces a character, vehicle or street name, one `0xH
 
 ## Limitations
 
+- Tested in the game with VODKA and Vodka Continued. TEQUILA loaded an earlier version. The other launchers are not tested.
+- A launcher that cannot load VISE cannot load the plugin.
 - The in-game menu does not change `client_id`, the image settings or `[names]`. The window shows `client_id` but does not change it.
 - The size of the areas around the 26 landmarks is an estimate. A landmark name can appear slightly too early or too late.
 - The plugin contains the `discord-rpc.ini` it was built with. If the file is missing, the plugin creates it again with that `client_id`.
