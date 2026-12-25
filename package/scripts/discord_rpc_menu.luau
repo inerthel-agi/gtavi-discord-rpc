@@ -24,7 +24,7 @@ local state = {
     show_wanted = true,
     show_location = true,
     show_time_weather = true,
-    show_small_image = false,
+    show_small_image = true,
     seq = 0,
 }
 
@@ -160,7 +160,7 @@ page:add_action("interval", interval_label(), "Cycle minimum seconds between Dis
     refresh_ui()
 end)
 
-page:add_toggle("show_character", "Show Character (Jason / Lucia)", "Display protagonist name in Discord details", state.show_character, function(on: boolean)
+page:add_toggle("show_character", "Show Character Name", "Display the character you play in Discord details", state.show_character, function(on: boolean)
     state.show_character = on
     save_state()
 end)
@@ -190,7 +190,7 @@ page:add_toggle("show_time_weather", "Show In-Game Time & Weather", "Display clo
     save_state()
 end)
 
-page:add_toggle("show_small_image", "Show Small Character Icon", "Requires 'jason' and 'lucia' art assets on Discord", state.show_small_image, function(on: boolean)
+page:add_toggle("show_small_image", "Show Character Icon", "Requires one art asset per character on Discord (jason, lucia, nicole...)", state.show_small_image, function(on: boolean)
     state.show_small_image = on
     save_state()
 end)
@@ -206,7 +206,7 @@ page:add_action("reset_defaults", "Reset Display Defaults", "Restore default dis
     state.show_wanted = true
     state.show_location = true
     state.show_time_weather = true
-    state.show_small_image = false
+    state.show_small_image = true
     save_state()
     refresh_ui()
 end)

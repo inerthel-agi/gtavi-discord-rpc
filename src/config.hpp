@@ -25,7 +25,7 @@ struct Config {
     bool show_wanted = true;
     bool show_location = true;
     bool show_time_weather = true;
-    bool show_small_image = false; // needs the art assets "jason" and "lucia"
+    bool show_small_image = true; // art asset keys: data/character_names.inc
 
     std::string large_image_key = "gtavi_logo";
     std::string large_image_text = "Grand Theft Auto VI";

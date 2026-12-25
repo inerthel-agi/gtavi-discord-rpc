@@ -19,7 +19,8 @@ enum class Character { unknown, jason, lucia };
 struct Snapshot {
     bool in_game = false;
     Character character = Character::unknown;
-    bool custom_model = false;
+    std::uint64_t player_model = 0;
+    bool custom_model = false; // neither Jason nor Lucia
     bool dead = false;
     bool in_vehicle = false;
     std::uint64_t vehicle_model = 0;
@@ -38,6 +39,7 @@ struct Snapshot {
                                        std::int64_t session_start);
 
 // Empty when the hash is unknown.
+[[nodiscard]] std::string_view character_name(std::uint64_t model, const Config& config);
 [[nodiscard]] std::string_view vehicle_name(std::uint64_t model, const Config& config);
 [[nodiscard]] std::string_view street_name(std::uint32_t hash, const Config& config);
 

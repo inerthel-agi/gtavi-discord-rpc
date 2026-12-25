@@ -70,6 +70,7 @@ struct IpcOptions {
     std::chrono::milliseconds backoff_max{30000};
 };
 
+// Shows the activity in every running Discord client, so on two accounts when two clients run.
 // Owns the background thread. Every member function is safe to call from the game tick:
 // none of them waits for the pipe, except stop() and the destructor.
 class DiscordIpc {

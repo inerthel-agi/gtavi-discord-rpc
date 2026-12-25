@@ -8,7 +8,7 @@ VISE plugin that shows what you do in GTA VI on your Discord profile: character,
 
 To use the plugin:
 
-- GTA VI `1.0.2.1` with VISE `0.9.7` (plugin ABI 1.10).
+- GTA VI `1.0.2.1` with VISE `0.9.7` to `0.9.10` (plugin ABI 1.10).
 - The Discord desktop application, running on the same PC.
 - Windows PowerShell 5.1, for the settings window.
 
@@ -48,6 +48,8 @@ cmake --build build --config Release
 
 Both write `plugins\discord-rpc.ini`, and the plugin applies a change within about a second. The window reads the file every 2 seconds, so it follows the in-game menu. It keeps a text that you are editing.
 
+When you switch accounts in Discord, the status moves to the new account. This can take up to 30 seconds after the sign-in. To use two accounts at the same time, run two Discord applications, for example Discord and Discord Canary: the status appears on both. To hide it on one account, turn off activity sharing in the Discord settings of that account.
+
 To show a sample status without the game, with the settings of an ini file:
 
 ```powershell
@@ -65,18 +67,18 @@ To show a sample status without the game, with the settings of an ini file:
 | `language` | `en`, `fr` | `en` | Language of the status. |
 | `activity_type` | `playing`, `watching`, `listening`, `competing` | `playing` | Verb that Discord shows before the game name. |
 | `update_interval_sec` | 5 to 300 | `5` | Minimum time between two updates. |
-| `show_character` | boolean | `true` | Jason, Lucia or the custom name. |
+| `show_character` | boolean | `true` | Name of the character played: Jason, Lucia, or another story character with a swap mod. |
 | `show_vehicle` | boolean | `true` | Vehicle name. |
 | `show_speed` | boolean | `true` | Speed in km/h. |
 | `show_wanted` | boolean | `true` | Wanted stars. |
 | `show_location` | boolean | `true` | Street and district. |
 | `show_time_weather` | boolean | `true` | In-game time and weather. |
-| `show_small_image` | boolean | `false` | Character icon. Needs images named `jason` and `lucia` in the Discord application. |
+| `show_small_image` | boolean | `true` | Icon of the character played. Needs one image per character in the Discord application, named as in `src/data/character_names.inc`: `jason`, `lucia`, `nicole`... Without the image, Discord shows no icon. |
 | `large_image_key` | text | `gtavi_logo` | Name of the large image in the Discord application. |
 | `large_image_text` | text | `Grand Theft Auto VI` | Text shown over the large image. |
-| `custom_character_name` | text | empty | Name for a player model other than Jason and Lucia. |
+| `custom_character_name` | text | empty | Replaces the name of any player model other than Jason and Lucia. |
 
-Section `[names]` adds or replaces a vehicle or street name, one `0xHASH = Name` per line. With `log_level = debug` in `vise.ini`, `vise.log` lists the hashes that have no name.
+Section `[names]` adds or replaces a character, vehicle or street name, one `0xHASH = Name` per line. With `log_level = debug` in `vise.ini`, `vise.log` lists the hashes that have no name.
 
 ## Limitations
 
@@ -89,6 +91,7 @@ Section `[names]` adds or replaces a vehicle or street name, one `0xHASH = Name`
 MIT, see [LICENSE](LICENSE). It does not cover the images.
 
 - Banner artwork: [Jason and Lucia Beach by Rockstar Games](https://www.rockstargames.com/VI/media/artwork-wallpapers).
+- Character models and names: Menyoo's `names.json`. Icon names: [ViceMoji](https://github.com/DogukanUrker/ViceMoji).
 - Vehicle names: VISE, MIT. The license is in `src/data/vehicle_names.inc`.
 - Street names: DarthPotato/street-names, MIT. The license is in `src/data/street_names.inc`.
 - Area reference points: computed from shyncf-source/gta6-runtime-hashes, free to use for modding.

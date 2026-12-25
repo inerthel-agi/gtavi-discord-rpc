@@ -12,6 +12,7 @@
 #define NOMINMAX
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -19,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 
 using namespace drpc;
 using namespace std::chrono_literals;
@@ -118,17 +120,17 @@ void test_config()
     CHECK(shipped == expected);
     CHECK(shipped.client_id.empty() || valid_client_id(shipped.client_id));
     CHECK(warnings.empty());
-    CHECK(shipped.language == Language::en && !shipped.show_small_image);
+    CHECK(shipped.language == Language::en && shipped.show_small_image);
 
     const Config c = parse_config("\xEF\xBB\xBF[discord-rpc]\r\n Client_ID = 123456789012345678 \r\n"
                                   "language=FR\r\nupdate_interval_sec=1\r\nshow_speed=off\r\n"
-                                  "show_small_image=true\r\n"
+                                  "show_small_image=false\r\n"
                                   "large_image_text = Été = chaud\r\n[names]\r\n0xAbC = Rue #1",
                                   warnings);
     CHECK(warnings.empty());
     CHECK(c.client_id == "123456789012345678" && valid_client_id(c.client_id));
     CHECK(c.language == Language::fr && c.update_interval_sec == 5 && !c.show_speed);
-    CHECK(c.show_small_image);
+    CHECK(!c.show_small_image);
     CHECK_TEXT(c.large_image_text, "Été = chaud");
     CHECK(c.names.at(0xABC) == "Rue #1");
 
@@ -283,13 +285,14 @@ void test_format()
     Activity a = format_activity(s, en, 0);
     CHECK_TEXT(a.details, "Lucia · Driving Grotti Itali RSX (142 km/h)");
     CHECK_TEXT(a.state, "★★★ · Ocean Beach, Vice City · 09:05 · Rainy");
-    CHECK(a.large_image == "gtavi_logo" && a.small_image.empty() && a.small_text.empty());
+    CHECK(a.large_image == "gtavi_logo" && a.small_image == "lucia" && a.small_text == "Lucia");
     a = format_activity(s, fr, 0);
     CHECK_TEXT(a.details, "Lucia · En véhicule : Grotti Itali RSX (142 km/h)");
     CHECK_TEXT(a.state, "★★★ · Ocean Beach, Vice City · 09:05 · Pluie");
-    fr.show_small_image = true;
+    fr.show_small_image = false;
     a = format_activity(s, fr, 0);
-    CHECK(a.small_image == "lucia" && a.small_text == "Lucia");
+    CHECK(a.small_image.empty() && a.small_text.empty());
+    fr.show_small_image = true;
 
     s.vehicle_model = vise::game::model_hash64("maverick");
     CHECK_TEXT(format_activity(s, en, 0).details, "Lucia · Flying Buckingham Maverick (142 km/h)");
@@ -319,6 +322,25 @@ void test_format()
     fr.show_time_weather = false;
     CHECK_TEXT(format_activity(s, fr, 0).details, "Tommy · En véhicule");
     CHECK(format_activity(s, fr, 0).state.empty());
+    CHECK(format_activity(s, fr, 0).small_image.empty()); // not Lucia's face under another name
+
+    // A swap mod: the icon and the name follow the model, whoever the game says is played.
+    s.player_model = vise::game::model_hash64("cs_nicole");
+    a = format_activity(s, fr, 0);
+    CHECK(a.small_image == "nicole" && a.small_text == "Tommy");
+    fr.custom_character_name.clear();
+    a = format_activity(s, fr, 0);
+    CHECK_TEXT(a.details, "Nicole · En véhicule");
+    CHECK(a.small_image == "nicole" && a.small_text == "Nicole");
+    s.dead = true;
+    CHECK_TEXT(format_activity(s, fr, 0).details, "Nicole · Morte");
+    s.dead = false;
+    fr.names[s.player_model] = "Nicole Park";
+    CHECK_TEXT(format_activity(s, fr, 0).details, "Nicole Park · En véhicule");
+    s.player_model = 0xBAD; // not in the table: the protagonist
+    a = format_activity(s, fr, 0);
+    CHECK_TEXT(a.details, "Lucia · En véhicule");
+    CHECK(a.small_image == "lucia");
     fr.show_character = false;
     CHECK_TEXT(format_activity(s, fr, 0).details, "En véhicule");
     CHECK(format_activity(s, fr, 0).small_image.empty());
@@ -439,7 +461,7 @@ void test_game_state()
     Snapshot s = read_snapshot(inv); // every other native fails
     CHECK(s.in_game && !s.position && !s.clock && s.custom_model && !s.in_vehicle && s.wanted == 0);
 
-    host.results[n::ENTITY::GET_ENTITY_MODEL] = {vise::game::model_hash64("player_jason")};
+    host.results[n::ENTITY::GET_ENTITY_MODEL] = {0xFBF1DAE41545B75D}; // Jason, as listed for 1.0.2.1
     host.results[n::ENTITY::GET_ENTITY_SPEED] = {f(NAN)};
     host.results[n::ENTITY::GET_ENTITY_COORDS] = {f(-1102.0f) | f(789.0f) << 32, f(4.0f)};
     host.results[n::PLAYER::GET_PLAYER_WANTED_LEVEL] = {99};
@@ -467,7 +489,7 @@ void test_game_state()
     host.results[n::PLAYER::_GET_PLAYER_CHARACTER_HASH] = {
         vise::game::Protagonist::kPersCharLucia};
     s = read_snapshot(inv);
-    CHECK(s.character == Character::lucia && s.custom_model);
+    CHECK(s.character == Character::lucia && s.custom_model && s.player_model == 0xBAD);
 
     host.natives = false;
     CHECK(!read_snapshot(inv).in_game);
@@ -600,6 +622,67 @@ void test_pipe()
         CHECK(!logs.empty() && logs.back().level == LogLine::Level::warn &&
               logs.back().text.find("Invalid Client ID") != std::string::npos);
     }
+    { // account switch: Discord closes every connection until the next account is signed in
+        std::optional<FakeDiscord> discord(std::in_place, name);
+        DiscordIpc switched(options);
+        switched.set_activity({.details = "before"});
+        discord->handshake();
+        CHECK(contains(discord->receive(), R"("details":"before")"));
+        for (const char* reason : {"User logout", "User logged out"}) {
+            discord->send(OP_CLOSE, std::string(R"({"code":1000,"message":")") + reason + "\"}");
+            CHECK(discord->receive().opcode == ~0u);
+            discord.emplace(name);
+            discord->accept();
+            CHECK(discord->receive().opcode == OP_HANDSHAKE);
+        }
+        discord->send(OP_FRAME, R"({"cmd":"DISPATCH","data":{"v":1},"evt":"READY","nonce":null})");
+        CHECK(contains(discord->receive(), R"("details":"before")")); // shown on the new account
+        logs = switched.take_logs();
+        CHECK(std::count_if(logs.begin(), logs.end(), [](const LogLine& line) {
+                  return line.text.starts_with("Discord account signed out or switched");
+              }) == 1);
+        CHECK(std::none_of(logs.begin(), logs.end(), [](const LogLine& line) {
+            return line.level != LogLine::Level::info;
+        }));
+    }
+    { // two clients, two accounts
+        FakeDiscord first(options.pipe_prefix + L"0");
+        DiscordIpc both(options);
+        both.set_activity({.details = "one"});
+        first.handshake();
+        CHECK(contains(first.receive(), R"("details":"one")"));
+
+        std::optional<FakeDiscord> second(std::in_place, options.pipe_prefix + L"1"); // starts later
+        second->handshake();
+        CHECK(contains(second->receive(), R"("details":"one")"));
+        std::this_thread::sleep_for(700ms); // both throttles are over
+        both.set_activity({.details = "two"});
+        CHECK(contains(first.receive(), R"("details":"two")"));
+        CHECK(contains(second->receive(), R"("details":"two")"));
+
+        second.reset(); // one client quits: the other keeps its connection
+        std::this_thread::sleep_for(700ms);
+        both.set_activity({.details = "three"});
+        CHECK(contains(first.receive(), R"("details":"three")"));
+
+        second.emplace(options.pipe_prefix + L"1");
+        second->handshake();
+        CHECK(contains(second->receive(), R"("details":"three")"));
+        both.stop();
+        for (FakeDiscord* discord : {&first, &*second}) {
+            CHECK(contains(discord->receive(), R"("activity":null)"));
+            CHECK(discord->receive().opcode == OP_CLOSE);
+        }
+    }
+    { // the first client never answers: the second one still shows the presence
+        FakeDiscord silent(options.pipe_prefix + L"0");
+        FakeDiscord working(options.pipe_prefix + L"1");
+        DiscordIpc mixed(options);
+        mixed.set_activity({.details = "shown"});
+        silent.accept();
+        working.handshake();
+        CHECK(contains(working.receive(), R"("details":"shown")"));
+    }
     { // Discord hangs and never reads: stop() still returns
         FakeDiscord discord(name);
         DiscordIpc hung(options);
@@ -648,7 +731,7 @@ int run_live(const char* client_id, int seconds, const char* ini_path)
     bool connected = false;
     const auto print_logs = [&] {
         for (const auto& line : ipc.take_logs()) {
-            connected = connected || line.text == "connected to Discord";
+            connected = connected || line.text.starts_with("connected to Discord");
             std::printf("%s\n", line.text.c_str());
         }
     };

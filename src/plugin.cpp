@@ -194,6 +194,8 @@ void VISE_CALL on_tick(void* user, double dt_seconds)
             return;
         forward_logs(plugin);
         const drpc::Snapshot snapshot = drpc::read_snapshot(plugin.inv);
+        report_unknown(plugin, "player model", snapshot.player_model,
+                       drpc::character_name(snapshot.player_model, plugin.config));
         report_unknown(plugin, "vehicle model", snapshot.vehicle_model,
                        drpc::vehicle_name(snapshot.vehicle_model, plugin.config));
         report_unknown(plugin, "street", snapshot.street_hash,
@@ -264,7 +266,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         return VISE_ERR_ALREADY_REGISTERED;
     if (!api.has_capability("script_tick"))
         return VISE_ERR_NOT_SUPPORTED;
-    if (const auto status = vise::fill_info(info, "Discord Rich Presence", "1.2.0", "discord-rpc");
+    if (const auto status = vise::fill_info(info, "Discord Rich Presence", "1.3.0", "discord-rpc");
         status != VISE_OK)
         return status;
     try {

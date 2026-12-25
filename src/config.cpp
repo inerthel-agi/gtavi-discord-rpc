@@ -242,13 +242,13 @@ std::string serialize_config(const Config& config)
     out += "; Art asset key and hover text of the large image\n";
     out += "large_image_key = " + config.large_image_key + "\n";
     out += "large_image_text = " + config.large_image_text + "\n";
-    out += "; Small character icon. Before setting it to true, upload art assets named jason and lucia.\n";
+    out += "; Small character icon. Needs art assets named jason, lucia, and nicole, cal... for swap mods.\n";
     out += std::string("show_small_image = ") + b(config.show_small_image) + "\n\n";
     out += "; Name shown when the player model is neither Jason nor Lucia.\n";
-    out += "; Empty = use the protagonist reported by the game.\n";
+    out += "; Empty = the story character played, or else the protagonist reported by the game.\n";
     out += "custom_character_name = " + config.custom_character_name + "\n\n";
     out += "[names]\n";
-    out += "; Names for add-on vehicles, or to replace the built-in name of a vehicle or a street:\n";
+    out += "; Names for add-on vehicles, or to replace the built-in name of a character, vehicle or street:\n";
     out += "; 0x1234ABCD = Ocean Drive\n";
     out += "; Set log_level = debug in vise.ini to see the unknown hashes in vise.log.\n";
 

@@ -18,8 +18,8 @@ namespace {
 
 namespace natives = vise::natives;
 
-constexpr std::uint64_t kJasonModel = vise::game::model_hash64("player_jason");
-constexpr std::uint64_t kLuciaModel = vise::game::model_hash64("player_lucia");
+constexpr std::uint64_t kJasonModel = vise::game::model_hash64("player_story000_01");
+constexpr std::uint64_t kLuciaModel = vise::game::model_hash64("player_story000_00");
 
 // shortcut: walk/run limits are estimates in m/s, adjust after watching GET_ENTITY_SPEED in game.
 constexpr float kWalkSpeed = 0.3f;
@@ -58,6 +58,13 @@ constexpr struct {
     {vise::game::joaat32("misty"), {"Brume", "Misty"}},
     {vise::game::joaat32("smog"), {"Smog", "Smoggy"}},
     {vise::game::joaat32("snow"), {"Neige", "Snowy"}},
+};
+
+struct CastMember {
+    std::string_view model;
+    std::string_view name;
+    std::string_view image; // art asset key in the Discord application
+    bool feminine = false;
 };
 
 enum class Verb { drive, ride, fly };
@@ -213,16 +220,35 @@ void append(std::string& out, std::string_view part)
     out += part;
 }
 
-std::string character_name(const Snapshot& s, const Config& config)
+const CastMember* known_character(std::uint64_t model)
 {
+    static constexpr CastMember kCast[] = {
+#include "data/character_names.inc"
+    };
+    const auto known = std::ranges::find_if(kCast, [model](const CastMember& member) {
+        return vise::game::model_hash64(member.model) == model;
+    });
+    return known != std::end(kCast) ? known : nullptr;
+}
+
+struct Shown {
+    std::string_view name;
+    std::string_view image;
+    bool feminine = false;
+};
+
+// The icon is the one of the model played, so a renamed unknown model has none.
+Shown shown_character(const Snapshot& s, const Config& config)
+{
+    const CastMember* member = known_character(s.player_model);
+    std::string_view name = character_name(s.player_model, config);
     if (s.custom_model && !config.custom_character_name.empty())
-        return config.custom_character_name;
-    switch (s.character) {
-    case Character::jason: return "Jason";
-    case Character::lucia: return "Lucia";
-    case Character::unknown: break;
+        name = config.custom_character_name;
+    if (name.empty() && s.character != Character::unknown) {
+        member = known_character(s.character == Character::jason ? kJasonModel : kLuciaModel);
+        name = member->name;
     }
-    return {};
+    return member ? Shown{name, member->image, member->feminine} : Shown{name, {}};
 }
 
 const Vehicle* known_vehicle(std::uint64_t model)
@@ -246,8 +272,7 @@ std::string activity_text(const Snapshot& s, const Config& config)
 {
     const Language language = config.language;
     if (s.dead) {
-        const bool feminine = s.character == Character::lucia && !s.custom_model;
-        return Text{feminine ? "Morte" : "Mort", "Wasted"}.in(language);
+        return Text{shown_character(s, config).feminine ? "Morte" : "Mort", "Wasted"}.in(language);
     }
     if (!s.in_vehicle) {
         if (s.speed_mps < kWalkSpeed)
@@ -297,6 +322,14 @@ std::string place_name(float x, float y, Language language)
     return name.find(parent) != std::string::npos ? name : name + ", " + parent;
 }
 
+std::string_view character_name(std::uint64_t model, const Config& config)
+{
+    if (const auto custom = config.names.find(model); custom != config.names.end())
+        return custom->second;
+    const CastMember* known = known_character(model);
+    return known ? known->name : std::string_view{};
+}
+
 std::string_view vehicle_name(std::uint64_t model, const Config& config)
 {
     if (const auto custom = config.names.find(model); custom != config.names.end())
@@ -334,10 +367,10 @@ Snapshot read_snapshot(const vise::game::NativeInvoker& inv)
         return s;
     s.in_game = true;
 
-    const std::uint64_t model = ped.model_hash();
-    if (model == kJasonModel) {
+    s.player_model = ped.model_hash();
+    if (s.player_model == kJasonModel) {
         s.character = Character::jason;
-    } else if (model == kLuciaModel) {
+    } else if (s.player_model == kLuciaModel) {
         s.character = Character::lucia;
     } else {
         s.custom_model = true;
@@ -399,11 +432,11 @@ Activity format_activity(const Snapshot& s, const Config& config, std::int64_t s
     }
 
     if (config.show_character) {
-        const std::string name = character_name(s, config);
-        append(activity.details, name);
-        if (config.show_small_image && s.character != Character::unknown && !name.empty()) {
-            activity.small_image = s.character == Character::jason ? "jason" : "lucia";
-            activity.small_text = name;
+        const Shown shown = shown_character(s, config);
+        append(activity.details, shown.name);
+        if (config.show_small_image && !shown.image.empty()) {
+            activity.small_image = shown.image;
+            activity.small_text = shown.name;
         }
     }
     append(activity.details, activity_text(s, config));

@@ -63,7 +63,7 @@ function Read-DrpcIni {
         show_wanted           = $true
         show_location         = $true
         show_time_weather     = $true
-        show_small_image      = $false
+        show_small_image      = $true
         large_image_key       = 'gtavi_logo'
         large_image_text      = 'Grand Theft Auto VI'
         custom_character_name = ''
@@ -136,15 +136,15 @@ function Write-DrpcIni {
     [void]$sb.AppendLine('; Art asset key and hover text of the large image')
     [void]$sb.AppendLine("large_image_key = $($Cfg.large_image_key)")
     [void]$sb.AppendLine("large_image_text = $($Cfg.large_image_text)")
-    [void]$sb.AppendLine('; Small character icon. Before setting it to true, upload art assets named jason and lucia.')
+    [void]$sb.AppendLine('; Small character icon. Needs art assets named jason, lucia, and nicole, cal... for swap mods.')
     [void]$sb.AppendLine("show_small_image = $(& $b $Cfg.show_small_image)")
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine('; Name shown when the player model is neither Jason nor Lucia.')
-    [void]$sb.AppendLine('; Empty = use the protagonist reported by the game.')
+    [void]$sb.AppendLine('; Empty = the story character played, or else the protagonist reported by the game.')
     [void]$sb.AppendLine("custom_character_name = $($Cfg.custom_character_name)")
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine('[names]')
-    [void]$sb.AppendLine('; Names for add-on vehicles, or to replace the built-in name of a vehicle or a street:')
+    [void]$sb.AppendLine('; Names for add-on vehicles, or to replace the built-in name of a character, vehicle or street:')
     [void]$sb.AppendLine('; 0x1234ABCD = Ocean Drive')
     [void]$sb.AppendLine('; Set log_level = debug in vise.ini to see the unknown hashes in vise.log.')
     foreach ($nline in $Cfg.names_lines) {
@@ -531,8 +531,8 @@ $bmpLucia = Load-BitmapSafe (Resolve-AssetPath 'lucia.png')
           <Border Background="#22242A" CornerRadius="10" Padding="13,11" Margin="0,0,0,12" BorderBrush="#2D2F36" BorderThickness="1">
             <StackPanel>
               <TextBlock x:Name="LblDisplayed" Text="DISPLAYED INFO" FontSize="10.5" FontWeight="Bold" Foreground="#80848E" Margin="0,0,0,6"/>
-              <CheckBox x:Name="ChkChar" Content="Character (Jason / Lucia)" Style="{StaticResource PillToggle}"/>
-              <CheckBox x:Name="ChkSmallImg" Content="Small avatar icon (jason / lucia)" Style="{StaticResource PillToggle}"/>
+              <CheckBox x:Name="ChkChar" Content="Character name" Style="{StaticResource PillToggle}"/>
+              <CheckBox x:Name="ChkSmallImg" Content="Character icon" Style="{StaticResource PillToggle}"/>
               <CheckBox x:Name="ChkVeh" Content="Vehicle name" Style="{StaticResource PillToggle}"/>
               <CheckBox x:Name="ChkSpeed" Content="Driving speed (km/h)" Style="{StaticResource PillToggle}"/>
               <CheckBox x:Name="ChkWanted" Content="Wanted stars" Style="{StaticResource PillToggle}"/>
@@ -643,8 +643,8 @@ $updateUiLang = {
         $el.LblClientId.Text     = 'CLIENT ID (VERROUILLÉ)'
         $el.ChkEnabled.Content   = 'Discord RPC actif (live)'
         $el.LblDisplayed.Text    = 'INFORMATIONS AFFICHÉES'
-        $el.ChkChar.Content      = 'Personnage (Jason / Lucia)'
-        $el.ChkSmallImg.Content  = 'Petite icône avatar (jason / lucia)'
+        $el.ChkChar.Content      = 'Nom du personnage'
+        $el.ChkSmallImg.Content  = 'Icône du personnage'
         $el.ChkVeh.Content       = 'Nom du véhicule'
         $el.ChkSpeed.Content     = 'Vitesse (km/h)'
         $el.ChkWanted.Content    = 'Étoiles de recherche'
@@ -657,8 +657,8 @@ $updateUiLang = {
         $el.LblClientId.Text     = 'CLIENT ID (LOCKED)'
         $el.ChkEnabled.Content   = 'Discord RPC Enabled (live)'
         $el.LblDisplayed.Text    = 'DISPLAYED INFO'
-        $el.ChkChar.Content      = 'Character (Jason / Lucia)'
-        $el.ChkSmallImg.Content  = 'Small avatar icon (jason / lucia)'
+        $el.ChkChar.Content      = 'Character name'
+        $el.ChkSmallImg.Content  = 'Character icon'
         $el.ChkVeh.Content       = 'Vehicle name'
         $el.ChkSpeed.Content     = 'Driving speed (km/h)'
         $el.ChkWanted.Content    = 'Wanted stars'

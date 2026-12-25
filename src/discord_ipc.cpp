@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <optional>
 #include <utility>
@@ -19,9 +20,10 @@ using namespace std::chrono_literals;
 
 constexpr std::size_t kHeaderSize = 8;
 constexpr DWORD kWriteTimeoutMs = 500;
-constexpr DWORD kStopTimeoutMs = 3000; // more than the three writes that can be pending at stop
+constexpr DWORD kStopTimeoutMs = 3000; // enough for two hung clients, two writes each
 constexpr auto kReadyTimeout = 5s;
 constexpr std::size_t kMaxLogs = 64;
+constexpr int kPipeCount = 10; // each running Discord client takes the first free pipe
 
 void put_u32(std::string& out, std::uint32_t value)
 {
@@ -186,16 +188,12 @@ struct DiscordIpc::Shared {
     std::optional<Activity> wanted;
     std::chrono::milliseconds min_interval;
     std::vector<LogLine> logs;
-    std::string last_log;
 
-    // Drops a line equal to the previous one, so that retries do not flood vise.log.
     void log(LogLine::Level level, std::string text)
     {
         const std::lock_guard lock(mutex);
-        if (text == last_log || logs.size() >= kMaxLogs)
-            return;
-        last_log = text;
-        logs.push_back({level, std::move(text)});
+        if (logs.size() < kMaxLogs)
+            logs.push_back({level, std::move(text)});
     }
 
     void run();
@@ -203,11 +201,11 @@ struct DiscordIpc::Shared {
 
 namespace {
 
-// One pipe connection, used only by the background thread. Every wait has a time limit.
+// The connection to one pipe, used only by the background thread. Every wait has a time limit.
 template <class Log>
 class Connection {
 public:
-    explicit Connection(Log log) : log_(std::move(log)) {}
+    Connection(int pipe, Log log) : number_(std::to_string(pipe)), log_(std::move(log)) {}
     ~Connection()
     {
         close();
@@ -219,6 +217,8 @@ public:
 
     [[nodiscard]] bool is_open() const { return pipe_ != INVALID_HANDLE_VALUE; }
     [[nodiscard]] bool ready() const { return ready_; }
+    // The last open() found no Discord client on this pipe.
+    [[nodiscard]] bool absent() const { return absent_; }
 
     bool open(const IpcOptions& options)
     {
@@ -226,18 +226,14 @@ public:
             event_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         if (!event_)
             return false;
-        for (int i = 0; i < 10 && !is_open(); ++i) {
-            // Identification level: a fake server on this pipe name cannot act as the user.
-            pipe_ = CreateFileW((options.pipe_prefix + std::to_wstring(i)).c_str(),
-                                GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
-                                FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT |
-                                    SECURITY_IDENTIFICATION,
-                                nullptr);
-        }
-        if (!is_open()) {
-            log_(LogLine::Level::info, "Discord is not running; retrying in the background");
+        const std::wstring name = options.pipe_prefix + std::wstring(number_.begin(), number_.end());
+        // Identification level: a fake server on this pipe name cannot act as the user.
+        pipe_ = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                            FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
+                            nullptr);
+        absent_ = !is_open();
+        if (absent_)
             return false;
-        }
         opened_at_ = Clock::now();
         return send(OP_HANDSHAKE, handshake_json(options.client_id));
     }
@@ -267,7 +263,7 @@ public:
         for (int i = 0; i < 64; ++i) {
             DWORD available = 0;
             if (!PeekNamedPipe(pipe_, nullptr, 0, nullptr, &available, nullptr)) {
-                log_(LogLine::Level::info, "Discord connection lost; reconnecting");
+                log(LogLine::Level::info, "Discord connection lost; reconnecting");
                 return false;
             }
             if (available == 0)
@@ -284,18 +280,28 @@ public:
                     return false;
             }
             if (result == Decode::invalid) {
-                log_(LogLine::Level::warn, "Discord sent an invalid frame; reconnecting");
+                log(LogLine::Level::warn, "Discord sent an invalid frame; reconnecting");
                 return false;
             }
         }
         if (!ready_ && Clock::now() - opened_at_ > kReadyTimeout) {
-            log_(LogLine::Level::warn, "Discord did not answer the handshake; retrying");
+            log(LogLine::Level::warn, "Discord did not answer the handshake; retrying");
             return false;
         }
         return true;
     }
 
 private:
+    // Drops a line equal to the previous one, so that retries do not flood vise.log.
+    void log(LogLine::Level level, std::string text)
+    {
+        text += " (pipe " + number_ + ")";
+        if (text == last_log_)
+            return;
+        last_log_ = text;
+        log_(level, std::move(text));
+    }
+
     bool transfer(bool write, char* data, DWORD size, DWORD& done)
     {
         OVERLAPPED overlapped{};
@@ -322,16 +328,21 @@ private:
         case OP_PING:
             return send(OP_PONG, frame.payload);
         case OP_CLOSE:
-            log_(LogLine::Level::warn, "Discord refused the connection: " + excerpt());
+            // An account switch closes every connection with code 1000, and so does each new
+            // connection until the next account is signed in.
+            if (has("\"code\":1000,"))
+                log(LogLine::Level::info, "Discord account signed out or switched; reconnecting");
+            else
+                log(LogLine::Level::warn, "Discord refused the connection: " + excerpt());
             return false;
         case OP_FRAME:
             // Quotes inside JSON strings are escaped, so these patterns only match real fields.
             // The READY payload holds the user's account details: never log it.
             if (!ready_ && has("\"evt\":\"READY\"")) {
                 ready_ = true;
-                log_(LogLine::Level::info, "connected to Discord");
+                log(LogLine::Level::info, "connected to Discord");
             } else if (has("\"evt\":\"ERROR\"")) {
-                log_(LogLine::Level::warn, "Discord rejected the presence: " + excerpt());
+                log(LogLine::Level::warn, "Discord rejected the presence: " + excerpt());
             }
             return true;
         default:
@@ -339,30 +350,51 @@ private:
         }
     }
 
+    const std::string number_;
     Log log_;
+    std::string last_log_;
     HANDLE pipe_ = INVALID_HANDLE_VALUE;
     HANDLE event_ = nullptr;
+    bool absent_ = false;
     bool ready_ = false;
     Clock::time_point opened_at_{};
     std::string rx_;
+};
+
+// Two clients can run at once, each with its own account: Discord and Discord Canary, for example.
+// Each has its own retry delay, so that one that hangs or is signed out does not stop the other.
+template <class Log>
+struct Client {
+    Client(int pipe, Log log, std::chrono::milliseconds delay)
+        : connection(pipe, std::move(log)), backoff(delay)
+    {
+    }
+
+    Connection<Log> connection;
+    std::chrono::milliseconds backoff;
+    Clock::time_point next_try{};
+    std::optional<Clock::time_point> last_send;
+    std::optional<Activity> sent; // what this client currently shows
 };
 
 } // namespace
 
 void DiscordIpc::Shared::run()
 {
-    Connection connection(
-        [this](LogLine::Level level, std::string text) { log(level, std::move(text)); });
+    const auto logger = [this](LogLine::Level level, std::string text) {
+        log(level, std::move(text));
+    };
+    std::deque<Client<decltype(logger)>> clients; // a deque never moves its elements
+    for (int pipe = 0; pipe < kPipeCount; ++pipe)
+        clients.emplace_back(pipe, logger, options.backoff_min);
+
     const std::uint32_t pid = GetCurrentProcessId();
     unsigned sequence = 0;
-    const auto send_activity = [&](const Activity* activity) {
+    const auto send_activity = [&](auto& client, const Activity* activity) {
         const std::string nonce = std::to_string(pid) + "-" + std::to_string(++sequence);
-        return connection.send(OP_FRAME, set_activity_json(activity, pid, nonce));
+        return client.connection.send(OP_FRAME, set_activity_json(activity, pid, nonce));
     };
-
-    auto backoff = options.backoff_min;
-    std::optional<Clock::time_point> last_send;
-    std::optional<Activity> sent; // what this connection currently shows
+    bool was_absent = false;
 
     std::unique_lock lock(mutex);
     const auto is_stopping = [this] { return stopping; };
@@ -371,33 +403,51 @@ void DiscordIpc::Shared::run()
         const auto interval = min_interval;
         lock.unlock();
 
-        bool alive = connection.is_open() || connection.open(options);
-        alive = alive && connection.pump();
-        if (alive && connection.ready()) {
-            backoff = options.backoff_min;
-            if (next && next != sent && (!last_send || Clock::now() - *last_send >= interval)) {
-                alive = send_activity(&*next);
-                sent = next;
-                last_send = Clock::now();
+        std::chrono::milliseconds pause = 250ms;
+        for (auto& client : clients) {
+            auto& connection = client.connection;
+            if (!connection.is_open() && Clock::now() < client.next_try)
+                continue;
+            bool alive = connection.is_open() || connection.open(options);
+            alive = alive && connection.pump();
+            if (alive && connection.ready()) {
+                client.backoff = options.backoff_min;
+                if (next && next != client.sent &&
+                    (!client.last_send || Clock::now() - *client.last_send >= interval)) {
+                    alive = send_activity(client, &*next);
+                    client.sent = next;
+                    client.last_send = Clock::now();
+                }
+            }
+            if (!alive) {
+                connection.close();
+                client.sent.reset(); // send again after the reconnection
+                if (connection.absent())
+                    client.backoff = options.backoff_min; // looking for a pipe disturbs nobody
+                client.next_try = Clock::now() + client.backoff;
+                client.backoff = std::min(client.backoff * 2, options.backoff_max);
+            } else if (!connection.ready()) {
+                pause = 50ms;
             }
         }
-        std::chrono::milliseconds pause = connection.ready() ? 250ms : 50ms;
-        if (!alive) {
-            connection.close();
-            sent.reset(); // send again after the reconnection
-            pause = backoff;
-            backoff = std::min(backoff * 2, options.backoff_max);
-        }
+        const bool absent = std::all_of(clients.begin(), clients.end(), [](const auto& client) {
+            return client.connection.absent();
+        });
+        if (absent && !was_absent)
+            log(LogLine::Level::info, "Discord is not running; retrying in the background");
+        was_absent = absent;
 
         lock.lock();
         wake.wait_for(lock, pause, is_stopping);
     }
     lock.unlock();
 
-    if (connection.ready()) {
-        if (sent)
-            send_activity(nullptr);
-        connection.send(OP_CLOSE, "{}");
+    for (auto& client : clients) {
+        if (!client.connection.ready())
+            continue;
+        if (client.sent && !send_activity(client, nullptr))
+            continue; // it hangs: closing the pipe also clears the presence
+        client.connection.send(OP_CLOSE, "{}");
     }
 }
 
